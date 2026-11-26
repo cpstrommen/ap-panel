@@ -446,7 +446,7 @@ async def test_snapshot_complete_marker_does_not_hide_missing_levels(fake_port):
     client = BoardClient(CONFIG, port="fake")
     try:
         await client.connect()
-        with pytest.raises(BoardError, match="all sixteen"):
+        with pytest.raises(BoardError, match="all monitored physical levels"):
             await client.snapshot()
         assert not client.connected
     finally:
@@ -525,10 +525,18 @@ async def test_heartbeat_uses_shorter_deadline_than_provisioning(fake_port, monk
     client = BoardClient(CONFIG, port="fake")
     try:
         await client.connect()
-        started = time.monotonic()
+        # Exercise the actual transaction deadline without relying on a busy
+        # machine scheduling both the serial and asyncio threads within 200 ms.
+        elapsed = [0.0]
+
+        def clock():
+            elapsed[0] += 0.005
+            return elapsed[0]
+
+        monkeypatch.setattr(board_module, "time", SimpleNamespace(monotonic=clock))
         with pytest.raises(BoardError, match="timed out"):
             await client.heartbeat()
-        assert time.monotonic() - started < 0.2
+        assert elapsed[0] < 0.1  # The provisioning deadline would consume 0.5 s.
     finally:
         await client.close()
 

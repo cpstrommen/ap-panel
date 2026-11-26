@@ -18,6 +18,16 @@ These are dated development observations, not a claim that the current working t
 
 The operator subsequently confirmed the local dashboard opened and rendered correctly. The macOS editable-install failure was reproduced: Python skipped the hidden `.pth` file and could not import `ap_panel.cli`. Documented uv commands now use `--no-editable`. On Python 3.14.8, repeated imports, demo start/Ctrl-C/restart on port 8787, and configuration dry run passed. The installation regression also changes copied source, LCD calibration, and CSS and verifies that uv rebuilds the installed package from those changes. Full responsive/interaction review and physical commissioning remain separate checks.
 
+## Native workbench checks — November 25, 2026
+
+- **375 tests passed** on Python 3.14.10, with warnings treated as errors. New coverage includes partial firmware inventories, single-chip output masks, selected-input snapshots, saved results, lamp pulse expiry, LCD/output concurrency, partial-session replay, and native-window shutdown.
+- The installed `ap-panel bench` command launched the native Qt application and exited cleanly on Ctrl-C. Nothing listened on the browser dashboard port during this check. The native demo worker and window lifecycle also passed automated checks.
+- First-button and full-panel widget layouts were rendered and visually reviewed using Qt's offscreen platform. This checks software layout; live macOS interaction with a connected Pico remains part of commissioning.
+- The source distribution and wheel built successfully. The wheel contains the current desktop/workbench modules and declares the Qt runtime dependency. Lock consistency, Ruff lint/format, and local documentation links passed.
+- Python is constrained to 3.12–3.14, with 3.14 selected for development. Python 3.15 exposed an incompatibility between Qt's import hook and lazy standard-library imports and is excluded from this revision.
+
+These checks used fake serial/simulator endpoints. No Pico was provisioned, wiring verified, or aircraft qualification changed. The per-device results in the native workbench are operator observations and do not automatically set `bench_verified` or aircraft verification flags.
+
 ## Software coverage and its limits
 
 | Acceptance area | Software evidence | Real-system acceptance still required |

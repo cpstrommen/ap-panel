@@ -9,14 +9,25 @@ from .models import InputEvent
 
 
 class InputProcessor:
-    def __init__(self, hardware: Hardware, debounce: float = 0.03):
+    def __init__(
+        self,
+        hardware: Hardware,
+        debounce: float = 0.03,
+        observed_inputs: frozenset[int] | None = None,
+    ):
         self.hardware = hardware
         self.debounce = debounce
         self.generation = 0
         self.states: dict[str, bool] = {}
         self.pending: dict[str, tuple[bool, float]] = {}
         self.held: set[str] = set()
-        self._inputs = {x.index: x.name for x in hardware.inputs}
+        if observed_inputs is not None and not observed_inputs <= set(range(16)):
+            raise ValueError("Unknown observed input index")
+        self._inputs = {
+            x.index: x.name
+            for x in hardware.inputs
+            if observed_inputs is None or x.index in observed_inputs
+        }
         self._encoders = {x.name: x for x in hardware.encoders}
 
     def reset(self, snapshot: dict[int, bool], generation: int) -> None:

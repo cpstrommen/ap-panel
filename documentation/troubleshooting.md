@@ -6,11 +6,19 @@ Application logs default to `.ap-panel/bridge.log`, rotating at 2,000,000 bytes 
 
 ## Application or dashboard does not start
 
-Run `uv sync --no-editable --group dev`, `uv run --no-editable ap-panel --help`, and `uv run --no-editable ap-panel doctor`. Python 3.12 or newer is required. `run --demo` separates installation/browser checks from board/simulator problems.
+Run `uv sync --no-editable --group dev`, `uv run --no-editable ap-panel --help`, and `uv run --no-editable ap-panel doctor`. Python 3.12–3.14 is supported; `.python-version` requests 3.14 for uv. `run --demo` opens the native simulator preview without a board; `bench` opens progressive hardware tests without X-Plane.
 
-The dashboard uses `http://127.0.0.1:8787` by default. Stop another instance if the port is occupied, or choose `--dashboard-port`. Use its configured loopback host/port directly. Arbitrary Host headers and cross-origin POST/WebSocket requests are rejected; this service is not configured for public URLs or reverse proxies.
+If Python 3.15 is selected, use `uv sync --no-editable --python 3.14`. Python 3.15 is currently excluded because Qt's import hook can leave asyncio's thread-pool executor as an unresolved `lazy_import` object, breaking USB shutdown. This was reproduced independently of panel hardware.
 
-Closing the browser does not stop the application. Dashboard Stop clears outputs and disables dispatch while keeping the server open. **Ctrl-C** in the foreground terminal shuts down the application and releases its port.
+The default interface is a native Qt Widgets window, with no local web server. Closing the window clears reachable outputs and exits. If Qt reports that a platform plugin cannot be found, run `uv sync --no-editable --reinstall-package pyside6-essentials`. On macOS the launcher repairs hidden flags on its own bundled Qt plugins before starting; it does not change a separate system Qt installation.
+
+Use `--web` for the optional browser dashboard, or `--headless` / `--no-browser` to serve it without opening a window. That interface uses `http://127.0.0.1:8787` by default. Stop another instance if the port is occupied, or choose `--dashboard-port`. Closing a browser tab leaves that server running; Ctrl-C exits it. Arbitrary Host headers and cross-origin mutations are rejected.
+
+## Testing with only part of the panel assembled
+
+Use the native `bench` window and select only installed components. The full simulator bridge and optional browser bench still verify the complete panel inventory. In the native workbench, **Connect existing setup** reports a mismatch if the selected partial records differ; **Upload selected setup…** backs up and explicitly replaces them. Choose **Full panel** and upload it when returning to simulator operation.
+
+The device list shows input levels, CW/CCW event counts, individual lamp pulses, LCD test text, and saved test results. Results from a different inventory are historical, not live state. If an unconnected input chatters, deselect it from monitoring and check its physical pull-up. Use [the progressive test workflow](commissioning.md#progressive-breadboard-tests) for wiring and persistence details.
 
 ## Import fails after a successful launch
 

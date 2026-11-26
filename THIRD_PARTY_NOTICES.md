@@ -22,6 +22,7 @@ Dependencies are installed separately. Exact resolved versions and source URLs a
 | [pySerial](https://github.com/pyserial/pyserial) | USB serial transport |
 | [Pydantic](https://github.com/pydantic/pydantic) | Configuration validation |
 | [PyYAML](https://github.com/yaml/pyyaml) | YAML configuration parsing |
+| [Qt for Python / PySide6](https://doc.qt.io/qtforpython-6/) | Native Qt Widgets interface, installed through the PySide6-Essentials package with its own upstream licenses |
 | [uv](https://github.com/astral-sh/uv) | Dependency locking and environment management |
 | [Hatchling](https://github.com/pypa/hatch) | Python package builds |
 | [pytest](https://github.com/pytest-dev/pytest) and [pytest-asyncio](https://github.com/pytest-dev/pytest-asyncio) | Automated checks |

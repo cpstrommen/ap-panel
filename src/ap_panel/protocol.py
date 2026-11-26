@@ -124,15 +124,19 @@ def config_records(config: str) -> tuple[str, ...]:
     return records
 
 
-def lamp_commands(lamps: int) -> tuple[bytes, ...]:
-    """Absolute 24-bit output update, farthest byte first; bit order unchanged."""
-    if type(lamps) is not int or not 0 <= lamps <= 0xFFFFFF:
-        raise ProtocolError("Lamp bitmap must be a 24-bit nonnegative integer")
+def lamp_commands(lamps: int, chips: int = 3) -> tuple[bytes, ...]:
+    """Absolute output update for the installed chain, farthest byte first."""
+    if type(chips) is not int or not 1 <= chips <= 3:
+        raise ProtocolError("Output chain must have one to three chips")
+    maximum = (1 << (8 * chips)) - 1
+    if type(lamps) is not int or not 0 <= lamps <= maximum:
+        raise ProtocolError(f"Lamp bitmap must fit the installed {chips * 8}-bit output chain")
 
     def command(value: int, mask: int) -> bytes:
-        return encode(27, 0, 3, value, (mask >> 16) & 255, (mask >> 8) & 255, mask & 255)
+        masks = [(mask >> (8 * index)) & 255 for index in reversed(range(chips))]
+        return encode(27, 0, chips, value, *masks)
 
-    frames = [command(0, 0xFFFFFF ^ lamps)]
+    frames = [command(0, maximum ^ lamps)]
     if lamps:
         frames.append(command(1, lamps))
     return tuple(frames)

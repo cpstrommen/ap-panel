@@ -8,7 +8,7 @@ Commands in this guide run from the repository root.
 
 A native macOS bridge for a Raspberry Pi Pico 2 running stock MobiFlight firmware. It connects ten buttons, six encoders, gear control, 19 annunciators, and a 20 × 4 LCD to X-Plane 12 through USB serial and X-Plane's built-in Web API v2.
 
-The host runs directly on macOS. MobiFlight provides the Pico firmware; this project's Python application supplies the host connection, aircraft mappings, feedback rendering, and local diagnostic dashboard. No custom Pico firmware or custom X-Plane plugin is required.
+The host runs directly on macOS. MobiFlight provides the Pico firmware; this project's Python application supplies the host connection, aircraft mappings, feedback rendering, native Qt Widgets window, and an optional browser dashboard. No custom Pico firmware or custom X-Plane plugin is required.
 
 **Qualification status:** the software is implemented and tested with fake serial/simulator endpoints. The actual breadboard and installed aircraft remain uncommissioned. The shipped pin map has `bench_verified: false`; profiles have `simulator_tested: false`. Normal Start is gated on those recorded checks. Observe mode and explicit commissioning mode support completing them without presenting an untested candidate as qualified.
 
@@ -30,13 +30,13 @@ Physical inputs request commands or supported DataRef writes. Every flight-state
 
 The application verifies the selected board and stored configuration, snapshots input positions, identifies the aircraft, resolves named commands/DataRefs to current API IDs, subscribes to feedback, and then qualifies input routing. Connection generations prevent old IDs, callbacks, or queued actions from leaking into a new session. Flight actions are never replayed after an uncertain acknowledgement or reconnection.
 
-The dashboard controls the host session and diagnostics. Flight controls remain physical.
+The desktop window controls the host session and diagnostics. Its breadboard workbench supports partial installations; the simulator bridge retains complete-panel verification. Flight controls remain physical.
 
 ## Requirements and installation
 
 | Component | Requirement |
 |---|---|
-| Host | macOS, Python 3.12 or newer |
+| Host | macOS, Python 3.12–3.14 |
 | Python environment | [uv](https://docs.astral.sh/uv/) recommended |
 | Simulator | X-Plane 12.1.4 or newer, Web API **v2** available |
 | Simulator endpoint | Default `http://127.0.0.1:8086` |
@@ -44,7 +44,7 @@ The dashboard controls the host session and diagnostics. Flight controls remain 
 | Board identity | `MobiFlight RaspiPico2`, USB VID `2E8A` / PID `F00A` |
 | Inputs / outputs | Two 74HC165s, three 74HC595s, three ULN2803s |
 | Display | 20 × 4 HD44780-compatible I²C LCD with level-shifted SDA/SCL |
-| Dashboard | Default `http://127.0.0.1:8787`, loopback only |
+| Interface | Native Qt window by default; optional browser interface on loopback port 8787 |
 
 From the repository directory:
 
@@ -57,13 +57,15 @@ uv run --no-editable ap-panel run --demo
 
 Install `uv` first if it is absent (`brew install uv` on a Homebrew Mac), or follow the [official installation instructions](https://docs.astral.sh/uv/getting-started/installation/).
 
-Open [the local dashboard](http://127.0.0.1:8787). Demo mode shows offline sample feedback and connects to neither board nor simulator. HTML, CSS, and JavaScript are served directly; there is no frontend build requirement.
+Demo mode opens a native application window with offline sample feedback and connects to neither board nor simulator. `ap-panel bench` opens the progressive breadboard workbench. Its [step-by-step workflow](commissioning.md#progressive-breadboard-tests) covers partial inventories, individual device checks, saved results, and restoring the full configuration.
 
-A conventional virtual environment with `pip install .` also provides the `ap-panel` entry point. Dependencies are aiohttp, pyserial, Pydantic, and PyYAML. Packaged installations include dashboard assets and default configuration resources.
+Add `--web` to open [the optional browser dashboard](http://127.0.0.1:8787), or `--headless` to serve it without a window. Only those options start a local HTTP server. The browser assets remain plain HTML, CSS, and JavaScript without a frontend build system.
+
+A conventional virtual environment with `pip install .` also provides the `ap-panel` entry point. Dependencies are aiohttp, pyserial, Pydantic, PyYAML, and PySide6-Essentials. Qt binaries come with its Python wheel. Packaged installations include browser assets and default configuration resources.
 
 Use `--no-editable` on each uv launch. On macOS, an editable installation can lose its source path if the generated `.pth` file acquires the hidden flag, causing `ModuleNotFoundError: No module named 'ap_panel.cli'`. Regular installation avoids that path file. Project cache keys track Python source, aircraft profiles, hardware calibration, and dashboard assets so changes rebuild on the next uv launch. [uv documents regular installation](https://docs.astral.sh/uv/concepts/projects/sync/#editable-installation).
 
-Stop the terminal process with **Ctrl-C**. **Ctrl-Z suspends it** and leaves its port occupied. If suspended, run `fg` in the same terminal and then press Ctrl-C. Closing the browser or pressing dashboard Stop leaves the server process running.
+Closing the native window or pressing **Ctrl-C** shuts down and clears reachable outputs. **Ctrl-Z suspends the process**; if suspended, run `fg` in the same terminal and then press Ctrl-C. For the optional browser interface, closing the browser or pressing dashboard Stop leaves its server process running.
 
 ## Firmware installation on macOS
 
@@ -124,7 +126,7 @@ uv run --no-editable ap-panel replay recordings/commission.jsonl
 
 `configure` saves the existing configuration before resetting/uploading. It checks cumulative append acknowledgements, saves, activates once, and reads back the complete configuration. An append that times out is not blindly retried. Normal connections verify persisted configuration and leave a matching configuration intact.
 
-`bench` and `run` support `--port`, `--serial`, `--dashboard-port`, `--simulator-url`, `--pinmap`, `--profiles-dir`, `--settings`, and `--no-browser`. The `run` alternatives `--observe`, `--commission`, and `--demo` are mutually exclusive. `--record PATH` writes a session recording; `replay` produces an offline summary and sends no physical or simulator commands. `--no-browser` leaves browser opening to you.
+`bench` and `run` support `--port`, `--serial`, `--simulator-url`, `--pinmap`, `--profiles-dir`, `--settings`, and `--record`. They open a native window by default. `--web` selects the browser interface; `--headless` (legacy alias `--no-browser`) serves that interface without opening it. `--dashboard-port` applies to the browser server. The `run` alternatives `--observe`, `--commission`, and `--demo` are mutually exclusive. Recordings require a new filename per connection/session; `replay` runs offline without physical or simulator commands.
 
 The LCD address defaults to `0x27` / decimal `39`. A backpack at `0x3F` needs pin-map `address: 63` and reprovisioning. The stock protocol has no I²C scan command; verify the address on the actual display.
 
@@ -135,12 +137,13 @@ The LCD address defaults to `0x27` / decimal `39`. A backpack at `0x3F` needs pi
 | Normal run | Enabled after compatibility, freshness, and qualification checks | Actual simulator feedback |
 | Observe | Disabled | Actual simulator feedback |
 | Commission | Explicitly permits candidate testing | Actual simulator feedback; prominent unverified banner |
-| Bench | Disabled | Bounded pulses on any of 24 channels, walk of 19 assigned lamps, LCD text |
+| Native bench | Disabled | Progressive selected devices; bounded lamp pulses and LCD test text |
+| Browser bench (`--web`) | Disabled | Complete-panel diagnostics, assigned-lamp walk, and LCD text |
 | Demo | Disabled | Offline sample feedback |
 
 Normal Start requires `bench_verified: true`, a profile with `simulator_tested: true`, its exact `tested_aircraft_path`, matching live aircraft identity, a verified board configuration, and current required feedback. Completing a unit test or finding a mapping in a reference catalog does not satisfy these physical checks.
 
-The dashboard shows board identity/configuration, simulator health/aircraft, compatible profiles, readiness, capability reasons, all inputs, signed raw encoder event totals, all 24 outputs, four LCD rows, telemetry validity, and events. Raw event totals support decoder calibration and never substitute for flight values. Profile selection and Start/Stop manage the bridge session; bench controls appear only in bench mode. Closing the browser leaves the application running.
+The native workbench shows installed-device selections, wiring, physical input levels, signed encoder counts, manual output checks, and per-device result notes. Its partial configuration is explicitly uploaded after a backup and is not accepted by the simulator bridge until the full inventory is restored. The native simulator tab shows feedback, lamps, telemetry, mode/session controls, and recent events. The optional browser interface retains its complete-panel diagnostic and profile views. Raw event totals support decoder calibration and never substitute for flight values.
 
 See [commissioning](commissioning.md) for the exact progression, [verification](verification.md) for software evidence versus pending physical acceptance, and [troubleshooting](troubleshooting.md) for symptom-based checks.
 

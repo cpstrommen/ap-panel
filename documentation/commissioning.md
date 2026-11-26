@@ -4,6 +4,36 @@ Qualify the real panel and the exact installed aircraft separately. Automated te
 
 See [verification.md](verification.md) for software evidence versus pending physical acceptance, timing targets, and the required actual soak longer than one hour.
 
+## Progressive breadboard tests
+
+Run `uv run --no-editable ap-panel bench` to open the native desktop workbench. You can test a small subset before assembling the complete panel. The window starts disconnected and never uploads firmware device records without the explicit **Upload selected setup…** action and its record preview.
+
+1. Start with **Pico only** to verify USB identity, or **First button** for IC1 and the AP input. Select the board with **Refresh USB**. Stock MobiFlight 3.1.4 must already be flashed.
+2. Select installed encoders individually. Set the number of shift-register chips physically connected, and tick the individual switches/lamps you want to test. Enable the LCD only when connected, choosing address `0x27` or `0x3F`.
+3. Keep the chip nearest the Pico connected first: IC1 QH pin 9 supplies DATA; with a second input chip, IC2 QH feeds IC1 SER. The output chain starts at U2 and extends through U3/U4. A far chip cannot be tested by selecting its old full-panel index while omitting the near chip.
+4. Review the generated records. **Upload selected setup…** saves the current board configuration to `.ap-panel/breadboard-backup-*.json`, then resets, uploads, saves, activates, and verifies the subset. This replaces the stored device inventory; it does not modify `electronics/pinmap.yaml`. An ambiguous append timeout is never retried automatically.
+5. If the board already has those exact records, use **Connect existing setup**, which does not write flash. Missing or mismatched setup is reported instead of being rewritten on connection.
+6. Select a device row to see its connector, GPIOs and package-pin path. For switches, compare open/HIGH and closed/LOW readings and complete a press/release cycle. For encoders, turn both ways and compare CW/CCW totals to physical detents; regular/fast events each count once. Reset counts when repeating a measurement.
+7. For a lamp, choose a pulse duration between 0.1 and 5 seconds and confirm the correct physical lamp lights. Unselected channels cannot be pulsed. The configured chain length determines mask byte count and order. **All outputs off** cancels a pending pulse and blanks the LCD.
+8. For the LCD, send the built-in four-row pattern or up to 80 printable ASCII characters. Escaped serial frame limits are checked before sending. Confirm row order, contrast, all columns, and replacement with shorter text.
+9. Add observations and mark **passed**, **failed**, or clear the result. Pass requires an observed switch cycle, encoder events in both directions, or a sent output test; lamp/LCD confirmation remains a human observation. Failed/no-response findings can be recorded immediately.
+10. Disconnect, then remove power before changing wiring. Reconnect or upload the next selected subset explicitly. Unused 74HC165 inputs still need defined pull-up levels; ignoring them in software does not provide an electrical pull-up.
+
+The workbench creates no simulator client and never dispatches flight commands. It does not require all six encoders, both input chips, all output chips, or an LCD to be present. Without a configured output chain/LCD, it never sends commands to those nonexistent firmware devices.
+
+The last successful selection is restored from `.ap-panel/breadboard-setup.json` on the next launch, without auto-connecting or uploading. Test results are stored in `.ap-panel/breadboard-progress.json`, grouped by firmware-reported board identity and hardware mapping. They record the test configuration hash, time, notes and counter sample. An earlier result is labelled **earlier setup** when the installed inventory changes. Changing physical assignments invalidates that mapping's saved context. These local records remain ignored by Git and never set `bench_verified` or `simulator_tested`.
+
+Optional raw recording uses a new filename per connection session:
+
+```bash
+uv run --no-editable ap-panel bench --record recordings/one-button.jsonl
+uv run --no-editable ap-panel replay recordings/one-button.jsonl
+```
+
+Close/disconnect the session before replaying. Partial input baselines and encoder-only recordings are supported; replay sends no USB or simulator commands.
+
+When the whole panel is installed, choose **Full panel** and upload it to restore the normal six-encoder/two-input-chip/three-output-chip/LCD inventory. The simulator bridge continues to require that complete configuration. Use the remaining checklist to qualify the full panel and aircraft separately.
+
 ## 1. Prepare and provision
 
 ```bash

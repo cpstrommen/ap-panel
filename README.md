@@ -2,7 +2,7 @@
 
 **A physical autopilot and IFR control panel for X-Plane, built around a Raspberry Pi Pico 2.**
 
-Rotary encoders, mode buttons, annunciator lamps, and a 20 × 4 LCD bring the simulator's autopilot controls onto the desk. A Python bridge on macOS connects the panel to X-Plane and provides a local diagnostics dashboard.
+Rotary encoders, mode buttons, annunciator lamps, and a 20 × 4 LCD bring the simulator's autopilot controls onto the desk. A Python bridge on macOS connects the panel to X-Plane. A native application window provides simulator diagnostics and a progressive breadboard workbench.
 
 > **Work in progress** — this repository documents an active breadboard build and its software. Wiring, aircraft profiles, and setup procedures are still being verified. It is being shared during development, rather than as a finished kit or stable release.
 
@@ -26,7 +26,7 @@ The aim is a compact panel for heading, altitude, vertical speed, course, barome
 | Input expansion | Two 74HC165 shift registers |
 | Output expansion | Three 74HC595 shift registers and three ULN2803 drivers |
 | Firmware | Stock MobiFlight 3.1.4 |
-| Host software | Python 3.12+ with a local browser dashboard |
+| Host software | Python 3.12–3.14 with a native Qt application window |
 | Initial aircraft targets | Laminar's analog C172 and King Air C90B |
 
 The hardware assignments live in [`electronics/pinmap.yaml`](electronics/pinmap.yaml). The [generated pinout](electronics/pinout.md) includes GPIOs, connectors, and the complete input/output mapping.
@@ -38,13 +38,13 @@ flowchart LR
     Controls["Buttons & encoders"] --> Pico["Pico 2<br/>MobiFlight firmware"]
     Pico <-->|USB serial| Bridge["Python bridge<br/>macOS"]
     Bridge <-->|Web API v2| Simulator["X-Plane 12"]
-    Bridge <--> Dashboard["Local dashboard"]
+    Bridge <--> Desktop["Native desktop window"]
     Pico --> Outputs["Lamps & LCD"]
 ```
 
 Physical controls request changes in X-Plane. The bridge reads simulator feedback to drive the lamps and LCD, so cockpit changes can also appear on the panel.
 
-The Pico runs MobiFlight firmware; the bridge and dashboard run on the Mac. The design uses X-Plane's built-in Web API v2, targeting X-Plane 12.1.4 or newer.
+The Pico runs MobiFlight firmware; the bridge and desktop application run on the Mac. The design uses X-Plane's built-in Web API v2, targeting X-Plane 12.1.4 or newer.
 
 ## Current status
 
@@ -72,9 +72,27 @@ uv sync --no-editable
 uv run --no-editable ap-panel run --demo
 ```
 
-The dashboard defaults to **http://127.0.0.1:8787**. Stop the terminal process with **Ctrl-C**; Ctrl-Z suspends it and leaves its port occupied.
+This opens a native **AP Panel** window, not a browser tab. Close the window or press **Ctrl-C** to shut down and clear reachable outputs. Qt Widgets is installed with the Python dependencies; the first sync downloads its runtime.
+
+The browser dashboard remains optional: add `--web` to `run` or `bench`. `--headless` (also accepted as the older `--no-browser`) serves it without opening a window. Only those options start the local HTTP server at **http://127.0.0.1:8787**.
 
 Keep `--no-editable` on uv commands to avoid the macOS editable-install path issue described in [troubleshooting](documentation/troubleshooting.md#import-fails-after-a-successful-launch). Source, profile, calibration, and dashboard changes are included in uv's rebuild cache keys.
+
+## Test the breadboard one device at a time
+
+```bash
+uv run --no-editable ap-panel bench
+```
+
+In the **Breadboard tests** tab:
+
+1. Select the Pico 2 and choose what is actually installed: individual encoders, one or two input chips, one to three output chips, and/or the LCD. **Pico only** and **First button** presets help start small.
+2. Tick only the switches and lamps currently connected. The device list shows their connectors, GPIOs, chip pins, and expected behavior.
+3. Review the device records, then choose **Upload selected setup…**. This explicitly provisions the selected subset and saves the previous configuration as a recovery backup. **Connect existing setup** only verifies a matching configuration.
+4. Operate the selected input while watching live levels and counters, pulse one lamp, or send a four-row LCD pattern. Add notes and mark the result after observing the actual hardware.
+5. Disconnect and remove power before changing the wiring. Add the next component, update the selection, and repeat.
+
+The test mode never connects to X-Plane. Setup choices and per-device results are saved locally under `.ap-panel/`; previous results identify the setup under which they were recorded. They do not automatically qualify the whole panel or aircraft. Use **Full panel**, then upload that setup, to restore the normal firmware device inventory before simulator commissioning. See [commissioning](documentation/commissioning.md#progressive-breadboard-tests) for the full workflow.
 
 ## Hardware notes
 
@@ -102,7 +120,7 @@ electronics/     Canonical pin map and generated pinout
 mobiflight/      Firmware provenance and generated device records
 profiles/        Aircraft mappings and calibration
 src/ap_panel/    Python bridge, transports, rendering, and CLI
-web/            Local dashboard assets
+web/            Optional browser dashboard assets
 tests/          Protocol, runtime, profile, and installation checks
 documentation/  Technical reference, commissioning, and troubleshooting
 ```

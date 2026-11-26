@@ -49,7 +49,19 @@ def parser() -> argparse.ArgumentParser:
             command.add_argument("--dry-run", action="store_true")
             command.add_argument("--backup", type=Path)
         elif name in {"run", "bench"}:
-            command.add_argument("--no-browser", action="store_true")
+            presentation = command.add_mutually_exclusive_group()
+            presentation.add_argument(
+                "--web",
+                action="store_true",
+                help="Use the browser dashboard instead of the native window",
+            )
+            presentation.add_argument(
+                "--no-browser",
+                "--headless",
+                dest="no_browser",
+                action="store_true",
+                help="Serve diagnostics without opening a window (legacy --no-browser)",
+            )
             command.add_argument("--record", type=Path)
             if name == "run":
                 mode = command.add_mutually_exclusive_group()
@@ -184,12 +196,7 @@ async def doctor(hardware, profiles, settings) -> tuple[dict, bool]:
     return report, okay
 
 
-async def serve(args, hardware, profiles, settings) -> None:
-    mode = (
-        "bench"
-        if args.command == "bench"
-        else next((m for m in ("observe", "commission", "demo") if getattr(args, m, False)), "run")
-    )
+def configure_logging(settings):
     log_dir = Path(settings.log_directory)
     log_dir.mkdir(parents=True, exist_ok=True)
     handler = RotatingFileHandler(
@@ -200,6 +207,16 @@ async def serve(args, hardware, profiles, settings) -> None:
     handler.setFormatter(logging.Formatter("%(asctime)s %(levelname)s %(name)s %(message)s"))
     logging.getLogger("ap_panel").setLevel(settings.log_level)
     logging.getLogger("ap_panel").addHandler(handler)
+    return handler
+
+
+async def serve(args, hardware, profiles, settings) -> None:
+    mode = (
+        "bench"
+        if args.command == "bench"
+        else next((m for m in ("observe", "commission", "demo") if getattr(args, m, False)), "run")
+    )
+    handler = configure_logging(settings)
     runtime = Runtime(hardware, profiles, settings, mode=mode, record_path=args.record)
     runner = web.AppRunner(create_app(runtime, port=settings.dashboard_port), access_log=None)
     stop = asyncio.Event()
@@ -310,7 +327,26 @@ async def execute(args) -> int:
 
 def main() -> None:
     try:
-        code = asyncio.run(execute(parser().parse_args()))
+        args = parser().parse_args()
+        if args.command in {"bench", "run"} and not (args.web or args.no_browser):
+            from .desktop import launch
+
+            hardware, profiles, settings = configuration(args)
+            mode = (
+                None
+                if args.command == "bench"
+                else next(
+                    (m for m in ("observe", "commission", "demo") if getattr(args, m, False)), "run"
+                )
+            )
+            handler = configure_logging(settings)
+            try:
+                code = launch(hardware, profiles, settings, mode, args.record)
+            finally:
+                logging.getLogger("ap_panel").removeHandler(handler)
+                handler.close()
+        else:
+            code = asyncio.run(execute(args))
     except (ValueError, OSError, RuntimeError, YAMLError, zipfile.BadZipFile) as exc:
         print(f"ap-panel: {exc}", file=sys.stderr)
         code = 1

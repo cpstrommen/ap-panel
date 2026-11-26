@@ -102,10 +102,21 @@ class _Job:
 
 class BoardClient:
     def __init__(
-        self, expected_config: str, serial_number: str | None = None, port: str | None = None
+        self,
+        expected_config: str,
+        serial_number: str | None = None,
+        port: str | None = None,
+        *,
+        allow_partial: bool = False,
+        observed_inputs: frozenset[int] | None = None,
     ) -> None:
+        self._allow_partial = allow_partial
+        self._output_chips = 0
+        self._has_lcd = False
         try:
-            self._records = config_records(expected_config)
+            self._records = (
+                () if allow_partial and not expected_config else config_records(expected_config)
+            )
         except ProtocolError as exc:
             raise BoardError(str(exc)) from exc
         self.expected_config = expected_config
@@ -113,6 +124,15 @@ class BoardClient:
         self.port = port
         self.identity: BoardIdentity | None = None
         self._input_name, self._input_count, self._encoder_names = self._device_names()
+        self._observed_inputs = (
+            frozenset(range(self._input_count)) if observed_inputs is None else observed_inputs
+        )
+        if not isinstance(self._observed_inputs, frozenset) or any(
+            type(i) is not int or not 0 <= i < self._input_count for i in self._observed_inputs
+        ):
+            raise BoardError("Observed inputs must belong to the configured input chain")
+        if not allow_partial and self._observed_inputs != frozenset(range(16)):
+            raise BoardError("Normal panel connections must observe all sixteen inputs")
         self._operation_lock = asyncio.Lock()
         self._state_lock = threading.Lock()
         self._loop: asyncio.AbstractEventLoop | None = None
@@ -167,14 +187,75 @@ class BoardClient:
             else:
                 raise BoardError("Expected only the panel's encoder, shifter and LCD records")
         if len(inputs) != 1 or inputs[0][1] != 16:
-            raise BoardError("Panel configuration requires one chain of two input shifters")
+            if not self._allow_partial:
+                raise BoardError("Panel configuration requires one chain of two input shifters")
+        if self._allow_partial:
+            self._validate_partial()
+            return (
+                (inputs[0][0], inputs[0][1], frozenset(encoders))
+                if inputs
+                else ("IN", 0, frozenset(encoders))
+            )
         if len(encoders) != 6 or set(encoders) != {"HDG", "ALT", "VS", "CRS", "BARO", "FLAPS"}:
             raise BoardError("Panel configuration requires exactly six named encoders")
         if outputs != [("3", "OUT")]:
             raise BoardError("Panel configuration requires one chain of three output shifters")
         if displays != [("20", "4", "LCD")]:
             raise BoardError("Panel configuration requires one 20x4 LCD")
+        self._output_chips, self._has_lcd = 3, True
         return inputs[0][0], inputs[0][1], frozenset(encoders)
+
+    def _validate_partial(self) -> None:
+        """Only the same panel's known devices may be reduced for breadboard tests."""
+        from .config import PICO_HEADER_PINS
+
+        encoders = set()
+        chain_types = set()
+        pins = []
+        for record in self._records:
+            fields = record[:-1].split(".")
+            kind, name = fields[0], fields[-1]
+            try:
+                numbers = [int(x) for x in fields[1:-1]]
+                if kind == "8":
+                    if name not in {"HDG", "ALT", "VS", "CRS", "BARO", "FLAPS"} or name in encoders:
+                        raise ValueError("Encoder names must be unique panel controls")
+                    a, b, decoder = numbers
+                    if not 0 <= decoder <= 4:
+                        raise ValueError("Unsupported encoder decoding type")
+                    encoders.add(name)
+                    pins.extend((a, b))
+                else:
+                    if kind in chain_types:
+                        raise ValueError(
+                            "At most one device of each chain/display type is supported"
+                        )
+                    chain_types.add(kind)
+                    if kind == "12":
+                        load, clock, data, count = numbers
+                        if name != "IN" or count not in (1, 2):
+                            raise ValueError("Input chain must contain one or two chips named IN")
+                        pins.extend((load, clock, data))
+                    elif kind == "10":
+                        latch, clock, data, count = numbers
+                        if name != "OUT" or count not in (1, 2, 3):
+                            raise ValueError(
+                                "Output chain must contain one to three chips named OUT"
+                            )
+                        self._output_chips = count
+                        pins.extend((latch, clock, data))
+                    elif kind == "7":
+                        address, columns, rows = numbers
+                        if name != "LCD" or address not in (39, 63) or (columns, rows) != (20, 4):
+                            raise ValueError("Display must be the panel's 20x4 LCD")
+                        self._has_lcd = True
+                        pins.extend((4, 5))
+                    else:
+                        raise ValueError("Unsupported breadboard device")
+            except ValueError as exc:
+                raise BoardError(f"Invalid breadboard configuration: {exc}") from exc
+        if len(pins) != len(set(pins)) or any(pin not in PICO_HEADER_PINS for pin in pins):
+            raise BoardError("Breadboard GPIOs must be distinct Pico header pins")
 
     def _select_port(self) -> str:
         if self.port:
@@ -223,8 +304,10 @@ class BoardClient:
 
     async def write_frame(self, frame: PanelFrame, force: bool = False, lcd: bool = True) -> None:
         try:
-            outputs = lamp_commands(frame.lamps)
-            display = lcd_command(frame.rows) if lcd else None
+            if not self._output_chips and frame.lamps:
+                raise ProtocolError("No output shift register is configured")
+            outputs = lamp_commands(frame.lamps, self._output_chips) if self._output_chips else ()
+            display = lcd_command(frame.rows) if lcd and self._has_lcd else None
         except ProtocolError as exc:
             raise BoardError(str(exc)) from exc
         async with self._operation_lock:
@@ -236,8 +319,9 @@ class BoardClient:
             char if 32 <= ord(char) <= 126 and char not in ",;/" else " " for char in message
         )
         rows = (text[:20].ljust(20), " " * 20, " " * 20, " " * 20)
-        async with self._operation_lock:
-            await self._submit("frame", 0, "".join(rows), lamp_commands(0), lcd_command(rows), True)
+        from .models import PanelFrame
+
+        await self.write_frame(PanelFrame(0, rows), force=True)
 
     async def heartbeat(self) -> None:
         """An acknowledged identity probe, followed by the unacknowledged power heartbeat."""
@@ -373,6 +457,10 @@ class BoardClient:
         if operation == "snapshot":
             # Discard previously queued edges; this new baseline starts a new input epoch.
             self._discard_events()
+            if not self._observed_inputs:
+                with self._state_lock:
+                    self._snapshot_completed_at = time.monotonic()
+                return {}
             self._snapshot = {}
             self._snapshot_complete = False
             with self._state_lock:
@@ -380,8 +468,8 @@ class BoardClient:
             try:
                 self._transact(encode(23), 34, lambda message: not message.arguments)
                 snapshot = self._snapshot.copy()
-                if set(snapshot) != set(range(self._input_count)):
-                    raise BoardError("Input retrigger did not return all sixteen physical levels")
+                if set(snapshot) != self._observed_inputs:
+                    raise BoardError("Input retrigger did not return all monitored physical levels")
                 return snapshot
             finally:
                 self._snapshot = None
@@ -552,6 +640,8 @@ class BoardClient:
                     or value not in (0, 1)
                 ):
                     raise ValueError("unexpected input name/index/value")
+                if index not in self._observed_inputs:
+                    return
                 event = BoardEvent("button", name, index, value, time.monotonic())
             else:
                 if len(message.arguments) != 2:

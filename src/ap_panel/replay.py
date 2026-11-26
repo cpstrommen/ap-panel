@@ -24,6 +24,7 @@ def replay(path: Path) -> dict:
     inputs = []
     first = last = None
     previous_monotonic = None
+    baselined = False
     with path.open(encoding="utf-8") as stream:
         for line_number, line in enumerate(stream, 1):
             try:
@@ -57,7 +58,15 @@ def replay(path: Path) -> dict:
                     hardware = Hardware.model_validate(data["hardware"])
                     if hardware.configuration_hash != data["configuration_hash"]:
                         raise ValueError("Recorded hardware configuration hash does not match")
-                    renderer, processor = OutputRenderer(hardware), InputProcessor(hardware)
+                    observed = None
+                    if data.get("mode") == "workbench":
+                        from .workbench import BenchPlan
+
+                        observed = BenchPlan.from_dict(data["plan"], hardware).inputs
+                    renderer, processor = (
+                        OutputRenderer(hardware),
+                        InputProcessor(hardware, observed_inputs=observed),
+                    )
                 elif kind == "profile":
                     profile = Profile.model_validate(data)
                     values.clear()
@@ -69,11 +78,12 @@ def replay(path: Path) -> dict:
                 elif kind == "event" and data.get("kind") == "snapshot":
                     snapshot = {int(k): bool(v) for k, v in data["data"].items()}
                     processor.reset(snapshot, processor.generation + 1)
+                    baselined = True
                 elif kind == "event" and data.get("kind") == "fault":
                     values = {k: TelemetryValue(v.value, valid=False) for k, v in values.items()}
-                elif kind == "physical_input" and processor.states:
+                elif kind == "physical_input" and baselined:
                     inputs.extend(processor.feed(SimpleNamespace(**data)))
-                if processor and processor.states:
+                if processor and baselined:
                     inputs.extend(processor.flush(stamp))
                 if profile and renderer and values:
                     generated_frame = renderer.render(profile, values, stamp)
