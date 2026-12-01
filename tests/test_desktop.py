@@ -8,6 +8,7 @@ from PySide6.QtCore import QObject, Signal
 from ap_panel.config import Settings, load_hardware
 from ap_panel.desktop import DesktopEngine, MainWindow, create_application
 from ap_panel.profiles import load_profiles
+from ap_panel.runtime import Runtime
 from ap_panel.workbench import BenchPlan
 
 
@@ -181,3 +182,15 @@ def test_plan_serialization_round_trip_and_rejects_unknown_fields():
     assert BenchPlan.from_dict(plan.to_dict(), hardware) == plan
     with pytest.raises(ValueError):
         BenchPlan.from_dict({**plan.to_dict(), "extra": True}, hardware)
+
+
+def test_baron_control_notes_are_visible_in_native_bridge(application, tmp_path, monkeypatch):
+    instance, engine, hardware = window(application, tmp_path, monkeypatch)
+    runtime = Runtime(hardware, load_profiles(), Settings(), mode="observe")
+    runtime.profile = next(p for p in runtime.profiles if p.id == "baron-b58")
+    try:
+        engine.updated.emit(runtime.status())
+        assert "VS encoder controls the native pitch" in instance.bridge_summary.text()
+        assert "VS button and VS push are unavailable" in instance.bridge_summary.text()
+    finally:
+        close(application, instance)

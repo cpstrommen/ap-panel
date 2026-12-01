@@ -787,6 +787,8 @@ class Runtime:
                 {
                     "id": profile.id,
                     "name": profile.name,
+                    "vertical_control": profile.vertical_control,
+                    "control_notes": profile.control_notes,
                     "compatible": True,
                     "verification": "simulator_tested"
                     if profile.simulator_tested

@@ -1,0 +1,52 @@
+schema_version: 1
+id: baron-b58
+name: Laminar Baron B58
+aircraft_paths:
+  - Aircraft/Laminar Research/Beechcraft Baron 58/Baron_58.acf
+  - Aircraft/Laminar Research/Baron B58/Baron_58.acf
+expected_ap_types: [0]
+altitude_preselection: false
+vertical_control: pitch
+fd_selection_key: null
+control_notes:
+  - VS encoder controls the native pitch DN/UP rocker; LCD PIT is degrees, not fpm.
+  - ALT holds current altitude. ALT SEL, ALT selector/sync, VS button and VS push are unavailable.
+simulator_tested: false
+tested_aircraft_path: null
+# Static inspection of the stock 12.4.4-r2 cockpit is recorded in the Baron guide.
+# Actual gear/flap measurements and genuine YD engagement still need commissioning.
+gear_verified: false
+gear_indices: {}
+flaps_verified: false
+flap_detents: {}
+yd_engaged_key: null
+yd_engaged_verified: false
+sources:
+  - https://developer.x-plane.com/datarefs/
+  - https://developer.x-plane.com/article/preconfigured-autopilots-and-other-autopilot-changes-in-11-30/
+  - https://x-plane.com/manuals/Baron_Pilot_Operating_Manual.pdf
+datarefs:
+  ap: {path: sim/cockpit2/autopilot/servos_on, value_type: int}
+  fd_mode: {path: sim/cockpit2/autopilot/flight_director_mode, value_type: int}
+  course: {path: sim/cockpit2/radios/actuators/hsi_obs_deg_mag_pilot, value_type: float}
+  pitch: {path: sim/cockpit2/autopilot/sync_hold_pitch_deg, value_type: float}
+  pitch_status: {path: sim/cockpit2/autopilot/pitch_status, value_type: int}
+  vs: {path: sim/cockpit2/autopilot/vvi_dial_fpm, value_type: float, required: false, writable: true}
+  vs_status: {path: sim/cockpit2/autopilot/vvi_status, value_type: int, required: false}
+actions:
+  FD: {command: sim/autopilot/fdir_toggle, requires: [fd_mode]}
+  VS_CW: {command: sim/autopilot/nose_up_pitch_mode, requires: [pitch, pitch_status]}
+  VS_CCW: {command: sim/autopilot/nose_down_pitch_mode, requires: [pitch, pitch_status]}
+  CRS_CW: {command: sim/radios/obs_HSI_up, requires: [course]}
+  CRS_CCW: {command: sim/radios/obs_HSI_down, requires: [course]}
+  CRS_PUSH: {kind: course_sync, command: sim/radios/obs_HSI_direct, requires: [course, source]}
+  YD: {command: sim/systems/yaw_damper_toggle, requires: [yd_selected]}
+  GEAR_DOWN: {command: sim/flight_controls/landing_gear_down}
+  GEAR_UP: {command: sim/flight_controls/landing_gear_up}
+disabled:
+  ALT_SEL: The stock Baron has no selected-altitude preselector
+  ALT_CW: The stock Baron has no selected-altitude preselector
+  ALT_CCW: The stock Baron has no selected-altitude preselector
+  ALT_PUSH: The stock Baron has no selected-altitude preselector
+  VS: The stock Baron uses pitch hold; turn the VS encoder for its native DN/UP rocker
+  VS_PUSH: The stock Baron has no selected-VS zero function; the VS encoder controls pitch

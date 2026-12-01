@@ -95,7 +95,7 @@ function render(state) {
   text("hardware-verified", state.commissioning?.hardware_verified ? "Yes" : "No");
   text("aircraft-verified", state.commissioning?.aircraft_verified ? "Yes" : "No");
   text("profile-name", state.profile?.name || "No profile selected");
-  text("profile-verification", state.profile ? `${state.profile.compatible ? "Compatible aircraft" : "Aircraft mismatch"} · ${state.profile.verification === "simulator_tested" ? "Simulator tested" : "Reference verified; simulator commissioning required"}` : "Select a profile after the simulator identifies its aircraft.");
+  text("profile-verification", state.profile ? `${state.profile.compatible ? "Compatible aircraft" : "Aircraft mismatch"} · ${state.profile.verification === "simulator_tested" ? "Simulator tested" : "Reference verified; simulator commissioning required"}${(state.profile.control_notes || []).map(note => ` · ${note}`).join("")}` : "Select a profile after the simulator identifies its aircraft.");
   const banner = $("mode-banner"); banner.hidden = !["commission", "bench", "observe", "demo"].includes(state.mode); banner.className = `banner ${state.mode === "demo" ? "demo" : ""}`;
   const banners = {
     commission: "COMMISSIONING · Unverified aircraft profile. Physical controls can send commands for testing. Complete the checklist before enabling normal operation.",

@@ -149,7 +149,9 @@ See [commissioning](commissioning.md) for the exact progression, [verification](
 
 ## Aircraft behavior
 
-Initial targets are the default **Laminar C172 analog** (`c172-analog`) and **King Air C90B** (`c90b`). A G1000 C172, another King Air, or an add-on aircraft needs its own qualified profile. Commands/DataRefs are named in YAML and resolved for the current simulator connection; numeric API IDs are not persisted as mappings. [Laminar documents the Web API](https://developer.x-plane.com/article/x-plane-web-api/).
+Profiles target the default **Laminar C172 analog** (`c172-analog`), **King Air C90B** (`c90b`), and **Baron B58** (`baron-b58`). G1000 conversions and add-on aircraft need their own qualified profiles. Commands/DataRefs are named in YAML and resolved for the current simulator connection; numeric API IDs are not persisted as mappings. [Laminar documents the Web API](https://developer.x-plane.com/article/x-plane-web-api/).
+
+The [Baron guide](aircraft-baron-b58.md) records its stock cockpit bindings and reference inspection. It matches the modern `Beechcraft Baron 58` folder and older `Baron B58` folder, with custom autopilot type 0. Its profile remains uncommissioned.
 
 ### Buttons
 
@@ -168,13 +170,15 @@ Initial targets are the default **Laminar C172 analog** (`c172-analog`) and **Ki
 
 The analog C172's installed S-Tec profile disables ALT SEL, selected-altitude rotation/sync, independent FD, YD, and retractable-gear control. Disabled functions remain visible with a reason and do not fall through to guessed generic commands.
 
+The Baron supports native FD control, ALT hold, YD selection, and retractable gear. Its stock pitch controller has no selected-altitude preselector or dedicated VS selector. ALT SEL, ALT rotation/push, VS button, and VS push are disabled. The VS encoder operates native pitch DN/UP and can change the vertical mode just like the cockpit rocker.
+
 ### Six encoders and all five pushes
 
 | Encoder | Clockwise / counterclockwise | Push |
 |---|---|---|
 | HDG | Heading bug increase / decrease | Sync to actual heading |
 | ALT | Selected altitude increase / decrease where supported | Sync to actual altitude where supported |
-| VS | Selected vertical speed increase / decrease | Set selected VS to zero |
+| VS | Selected vertical speed increase / decrease; Baron: pitch UP / DN | Set selected VS to zero where supported; unavailable on Baron |
 | CRS | Pilot OBS/course increase / decrease | Course sync only with valid supported source/course |
 | BARO | Pilot barometer increase / decrease | 29.92 inHg |
 | FLAPS | Down / up one aircraft detent | Unused |
@@ -183,7 +187,7 @@ All five connected pushes have defined behavior subject to aircraft capability a
 
 Gear **open = UP**, **closed = DOWN**. Startup and reconnect snapshots record switch position without commanding the simulator to match it. After checking actual gear state, operate the toggle deliberately. L/N/R lamps use individually calibrated gear deployment feedback, not the handle command. With deployment feedback, a lamp means ratio ≥0.99; it does not establish a mechanical down-and-locked sensor.
 
-Flap lamps use actual deployment ratios at calibrated aircraft detents. The C90B has three positions: UP / 1 / FULL; physical Flaps 2 remains unused. The shipped profiles leave gear indices and flap ratios unmeasured and those indicators disabled. YD engagement annunciation also stays off until a genuine engagement DataRef is verified; switch selection alone is insufficient.
+Flap lamps use actual deployment ratios at calibrated aircraft detents. The C90B and Baron have three positions: UP / 1 / FULL; physical Flaps 2 remains unused. The shipped profiles leave gear indices and flap ratios unmeasured and those indicators disabled. YD engagement annunciation also stays off until a genuine engagement DataRef is verified; switch selection alone is insufficient.
 
 ### Annunciators and LCD
 
@@ -191,7 +195,9 @@ AP/FD/mode lamps follow actual feedback. Armed modes blink at 1 Hz; active modes
 
 The CDI button's internal lamp has no flight-status assignment; GPS and VLOC use their separate indicators.
 
-LCD frames contain four rows of exactly 20 printable ASCII characters. Heading/course use degrees, altitude feet, VS feet per minute, and barometer inches of mercury. Invalid/unavailable values show placeholders; overflow is marked rather than corrupting adjacent fields. The C172 has no altitude preselector, so the altitude field shows held altitude while ALT hold is active and is unavailable otherwise.
+LCD frames contain four rows of exactly 20 printable ASCII characters. Heading/course use degrees, altitude feet, VS feet per minute, and barometer inches of mercury. The Baron's `PIT` field shows pitch-hold reference degrees while pitch hold is captured, and its VS lamp stays off. Invalid/unavailable values show placeholders; overflow is marked rather than corrupting adjacent fields. The C172 and Baron have no altitude preselector, so their altitude field shows held altitude while ALT hold is active and is unavailable otherwise.
+
+Profiles select `vertical_control: vertical_speed` (default) or `pitch`; pitch requires declared pitch reference/status feedback and excludes dedicated VS selection/zero actions. `fd_selection_key` retains the C90 EFIS gate (`fd_selected`), while `null` selects standard FD mode feedback alone, as on the Baron. `control_notes` are shown in both host interfaces. A profile's `disabled` mapping removes inherited common actions; explicitly defining and disabling the same action is rejected.
 
 ```text
 HDG 274  CRS 143

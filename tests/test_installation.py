@@ -50,9 +50,11 @@ def test_regular_install_survives_hidden_path_file_and_refreshes_resources(tmp_p
                 "import ap_panel, ap_panel.cli, json; "
                 "from pathlib import Path; "
                 "from ap_panel.config import load_hardware; "
+                "from ap_panel.profiles import load_profiles; "
                 "print(json.dumps({'module': ap_panel.__file__, "
                 "'marker': getattr(ap_panel, '_INSTALLATION_PROBE', None), "
                 "'address': load_hardware().lcd.address, "
+                "'profiles': [p.id for p in load_profiles()], "
                 "'css': (Path(ap_panel.__file__).parent / 'web/app.css').read_text()}))",
             ],
             cwd=project,
@@ -69,6 +71,7 @@ def test_regular_install_survives_hidden_path_file_and_refreshes_resources(tmp_p
     assert "site-packages" in module.parts  # Python -I cannot fall back to the source tree.
     assert not list(module.parent.parent.glob("_editable*ap_panel*.pth"))
     assert initial["address"] == 39
+    assert "baron-b58" in initial["profiles"]
 
     ignored = module.parent.parent / "installation_probe.pth"
     ignored.write_text(str(project / "missing-source") + "\n")

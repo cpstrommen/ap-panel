@@ -16,7 +16,8 @@ def test_cli_modes_and_configuration():
         ["run", "--observe", "--port", "/dev/explicit", "--dashboard-port", "8799"]
     )
     hardware, profiles, settings = cli.configuration(args)
-    assert len(profiles) == 2 and hardware.lcd.address == 39
+    assert {p.id for p in profiles} == {"baron-b58", "c172-analog", "c90b"}
+    assert hardware.lcd.address == 39
     assert settings.port == "/dev/explicit" and settings.dashboard_port == 8799
     with pytest.raises(SystemExit):
         parser.parse_args(["run", "--observe", "--commission"])
@@ -94,19 +95,22 @@ def test_firmware_verifies_both_hashes_and_exclusive_extract(tmp_path, monkeypat
         cli.verify_firmware(archive, None)
 
 
-async def test_record_and_replay_are_transport_free(tmp_path):
+@pytest.mark.parametrize("profile_id", ["c90b", "baron-b58"])
+async def test_record_and_replay_are_transport_free(tmp_path, profile_id):
     hardware = load_hardware()
     path = tmp_path / "recording.jsonl"
-    runtime = Runtime(hardware, load_profiles(), load_settings(), "demo", record_path=path)
+    profiles = [p for p in load_profiles() if p.id == profile_id]
+    runtime = Runtime(hardware, profiles, load_settings(), "demo", record_path=path)
     await runtime.launch()
     import asyncio
 
     await asyncio.sleep(0.12)
     await runtime.close()
     result = replay(path)
-    assert result["profile"] == "c90b"
+    assert result["profile"] == profile_id
     assert result["transport_actions"] == 0
-    assert result["feedback_panel"]["rows"][1] == "ALT 05500 VS +0700".ljust(20)
+    expected = "ALT ----- PIT +03.5" if profile_id == "baron-b58" else "ALT 05500 VS +0700"
+    assert result["feedback_panel"]["rows"][1] == expected.ljust(20)
     assert result["recorded_panel"]["lamps"] == 0  # graceful shutdown
     assert result["kinds"]["output"] >= 1
 

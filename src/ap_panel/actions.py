@@ -28,6 +28,7 @@ STATUS_DOMAINS = {
     "fd_mode": (0, 1, 2),
     "fd_selected": (0, 1),
     "yd_selected": (0, 1),
+    "pitch_status": (0, 2),
     **dict.fromkeys(
         (
             "hdg_status",
@@ -316,6 +317,6 @@ class ActionExecutor:
                 "course", lambda value: self._close(value, bearing, 1.0, True), generation, profile
             )
         else:
-            # C90's native HSI command handles NAV1/NAV2. No guessed bearing
+            # The native HSI command handles NAV1/NAV2. No guessed bearing
             # or GPS direct-to is substituted; retain its observed OBS value.
             self._number("course", generation)

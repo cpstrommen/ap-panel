@@ -5,6 +5,7 @@ aircraft_paths:
   - Aircraft/Laminar Research/King Air C90B/King Air C90B.acf
   - Aircraft/Laminar Research/King Air C90B/KingAirC90B.acf
 altitude_preselection: true
+fd_selection_key: fd_selected
 simulator_tested: false
 tested_aircraft_path: null
 alt_sync_use_write: false

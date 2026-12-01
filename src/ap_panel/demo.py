@@ -44,4 +44,6 @@ class DemoSimulator:
             "gear": [0.0] * 10,
             "flap_actual": 0.0,
         }
+        if self.profile.vertical_control == "pitch":
+            sample.update(pitch=3.5, pitch_status=2, vs_status=0, alt_armed=0)
         self.values = {k: TelemetryValue(v, updated_at=time.monotonic()) for k, v in sample.items()}

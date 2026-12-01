@@ -72,9 +72,15 @@ class OutputRenderer:
             else "ALT HOLD --"
         )
         gs = {1: "GS ARM", 2: "GS CAP"}.get(state.modes.get("GS"), "GS ---")
+        if profile.vertical_control == "pitch":
+            pitch = state.values["pitch"] if state.modes.get("PITCH") == 2 else None
+            text = f"{pitch:+05.1f}" if pitch is not None else "-----"
+            vertical = "PIT " + (text if len(text) <= 5 else "#####")
+        else:
+            vertical = f"VS {_integer(state.values['vs'], 5, signed=True)}"
         rows = (
             f"HDG {_integer(state.values['heading'], 3, degrees=True)}  CRS {_integer(state.values['course'], 3, degrees=True)}",
-            f"ALT {_integer(altitude, 5)} VS {_integer(state.values['vs'], 5, signed=True)}",
+            f"ALT {_integer(altitude, 5)} {vertical}",
             f"BARO {pressure} CDI {state.source}",
             f"{altitude_mode:<11}{gs}",
         )

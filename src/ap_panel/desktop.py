@@ -694,6 +694,7 @@ class MainWindow(QMainWindow):
                 f"{profile.get('name', 'No compatible aircraft profile')} · "
                 f"hardware checked: {status['commissioning']['hardware_verified']} · "
                 f"aircraft checked: {status['commissioning']['aircraft_verified']}"
+                + "".join(f"\n{note}" for note in profile.get("control_notes", []))
                 + (f"\n{status['error']}" if status.get("error") else "")
             )
             telemetry = status["telemetry"]

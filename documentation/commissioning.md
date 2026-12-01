@@ -127,13 +127,14 @@ After every hardware check passes, set `bench_verified: true` in `electronics/pi
 uv run --no-editable ap-panel run --serial SN-YOUR_BOARD_ID --observe --record recordings/observe.jsonl
 ```
 
-Load the intended analog C172 or C90B in X-Plane with API v2 available.
+Load the intended analog C172, C90B, or stock analog Baron B58 in X-Plane with API v2 available. The [Baron guide](aircraft-baron-b58.md) describes its pitch-controller differences and installed-source reference checks.
 
 - [ ] Record the exact aircraft path seen by the bridge.
 - [ ] Confirm a compatible candidate profile and its expected autopilot type.
-- [ ] Compare heading, course, altitude, VS, and barometer feedback to the cockpit.
+- [ ] Compare heading, course, altitude, VS (Baron: PIT degrees), and barometer feedback to the cockpit.
 - [ ] Verify unknown/unavailable feedback displays placeholders and capability reasons.
 - [ ] Confirm C172 restrictions: ALT SEL, selected-altitude rotation/sync, independent FD, YD, and retractable gear are unavailable.
+- [ ] Confirm Baron restrictions: ALT SEL, selected-altitude rotation/sync, VS button and VS push are unavailable. Its VS encoder operates native pitch DN/UP; FD remains supported independently of the C90 EFIS selector.
 - [ ] Use cockpit controls to observe each mode's inactive, armed, and active feedback.
 - [ ] Armed lamps blink at 1 Hz; active/captured lamps stay steady.
 - [ ] GS CAP responds to actual capture, rather than APR selection or GS arming.
@@ -147,7 +148,7 @@ Profiles initially contain `gear_verified: false`, `gear_indices: {}`, `flaps_ve
 
 For retractable gear, inspect a complete deployment cycle. Identify the actual array elements for left, nose, and right, then record `gear_indices` with keys `L`, `N`, `R`. Verify each lamp independently and during transit before setting `gear_verified: true`. Fixed gear does not need a fabricated retractable mapping.
 
-Record actual settled flap deployment at every installed detent. `flap_detents` uses normalized ratios keyed `UP`, `1`, optional `2`, and `FULL`. C90B supports UP / 1 / FULL and keeps Flaps 2 unused. Confirm intermediate motion is not mistaken for a stable detent before setting `flaps_verified: true`.
+Record actual settled flap deployment at every installed detent. `flap_detents` uses normalized ratios keyed `UP`, `1`, optional `2`, and `FULL`. C90B and Baron support UP / 1 / FULL and keep Flaps 2 unused. The Baron's approach ratio must be measured; do not assume it equals 0.5. Confirm intermediate motion is not mistaken for a stable detent before setting `flaps_verified: true`.
 
 For YD, add a reference-verified DataRef representing engagement to the profile and set `yd_engaged_key` to its logical key. Test selected-versus-engaged cases before setting `yd_engaged_verified: true`. A switch-selection DataRef alone does not qualify the engagement lamp.
 
@@ -164,6 +165,8 @@ uv run --no-editable ap-panel run --serial SN-YOUR_BOARD_ID --commission --recor
 
 The dashboard must clearly show commissioning mode and the unverified candidate. Start the commissioning session to enable physical command testing.
 
+ALT SEL sequence tests apply to the C90B. For the Baron, test ALT hold and native pitch DN/UP separately; do not qualify a hidden generic altitude/VS selector as a cockpit feature.
+
 - [ ] AP engage/disengage agrees with actual cockpit engagement.
 - [ ] HDG, NAV, APR select and cancel the intended modes.
 - [ ] C90B ALT SEL uses selected VS and arms altitude capture; ALT independently holds current altitude.
@@ -172,12 +175,13 @@ The dashboard must clearly show commissioning mode and the unverified candidate.
 - [ ] ALT SEL and ALT preserve the AP engagement state. Test with servos initially off and on; mode selection must not silently request AP engagement.
 - [ ] Immediate capture at the selected altitude is accepted; an unrelated altitude-hold state is not treated as selected-altitude capture.
 - [ ] Altitude capture changes annunciation from armed to active appropriately.
-- [ ] VS mode, rotation, and push agree with selected VS feedback.
+- [ ] Where supported, VS mode, rotation, and push agree with selected VS feedback.
+- [ ] Baron pitch UP/DN agrees with the cockpit rocker; PIT shows actual pitch reference only in captured pitch hold. The VS lamp stays off and unsupported VS button/push send no command or write.
 - [ ] Native VS increments match the installed aircraft: expected 100 fpm for C172 and 200 fpm for C90B. Regular and fast events each produce one increment.
 - [ ] Heading/course direction, increments, wrap, and sync agree with cockpit feedback.
 - [ ] HDG push syncs to actual heading.
 - [ ] ALT push syncs to actual altitude only where selected-altitude capability is supported.
-- [ ] VS push selects zero VS.
+- [ ] VS push selects zero VS where supported; Baron VS push remains unavailable.
 - [ ] CRS push operates only for a valid supported source/course.
 - [ ] BARO push selects 29.92 inHg, confirmed by feedback.
 - [ ] CDI changes update actual source lamps and LCD.

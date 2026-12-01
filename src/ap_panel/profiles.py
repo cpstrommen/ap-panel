@@ -51,6 +51,10 @@ class Profile(StrictModel):
     aircraft_paths: list[str]
     expected_ap_types: list[int] = Field(default_factory=list)
     altitude_preselection: bool = False
+    vertical_control: Literal["vertical_speed", "pitch"] = "vertical_speed"
+    # Retain the original C90 selector gate when replaying older profile records.
+    fd_selection_key: str | None = "fd_selected"
+    control_notes: list[str] = Field(default_factory=list)
     simulator_tested: bool = False
     tested_aircraft_path: str | None = None
     datarefs: dict[str, DataRefSpec]
@@ -92,8 +96,8 @@ class Profile(StrictModel):
             raise ValueError("Flap detent tolerances overlap")
         if self.flaps_verified and not {"UP", "1", "FULL"} <= set(self.flap_detents):
             raise ValueError("Verified flaps require at least UP, 1 and FULL")
-        if self.id == "c90b" and "2" in self.flap_detents:
-            raise ValueError("C90 has three flap positions; Flaps 2 must remain unused")
+        if self.id in {"c90b", "baron-b58"} and "2" in self.flap_detents:
+            raise ValueError(f"{self.name} has three flap positions; Flaps 2 must remain unused")
         if (
             self.flaps_verified
             and self.id == "c172-analog"
@@ -116,6 +120,21 @@ class Profile(StrictModel):
             not self.yd_engaged_key or self.yd_engaged_key not in self.datarefs
         ):
             raise ValueError("Verified YD requires a declared engaged-feedback DataRef")
+        if (
+            "FD" in self.actions
+            and self.fd_selection_key is not None
+            and self.fd_selection_key not in self.datarefs
+        ):
+            raise ValueError("FD selection requires a declared feedback DataRef")
+        if self.vertical_control == "pitch":
+            if any(key not in self.datarefs for key in ("pitch", "pitch_status")):
+                raise ValueError("Pitch control requires pitch reference and mode feedback")
+            if self.datarefs["pitch"].value_type not in {"numeric", "float", "double"} or (
+                self.datarefs["pitch_status"].value_type != "int"
+            ):
+                raise ValueError("Pitch control requires numeric pitch and integer mode feedback")
+            if "VS" in self.actions or "VS_PUSH" in self.actions:
+                raise ValueError("Pitch control must disable dedicated VS selection and zero")
         if not self.altitude_preselection and any(
             name in {"ALT_SEL", "ALT_CW", "ALT_CCW", "ALT_PUSH"}
             or action.kind in {"alt_sel", "alt_sync"}
@@ -212,8 +231,14 @@ def load_profiles(directory: Path | None = None) -> list[Profile]:
             continue
         data = read_yaml(path)
         merged = {**common, **data}
-        for key in ("datarefs", "actions", "disabled"):
+        for key in ("datarefs", "disabled"):
             merged[key] = {**common.get(key, {}), **data.get(key, {})}
+        # A profile may disable a shared control. Explicitly defining and disabling
+        # the same action remains an error, caught by Profile.check_profile().
+        merged["actions"] = {
+            **{k: v for k, v in common.get("actions", {}).items() if k not in merged["disabled"]},
+            **data.get("actions", {}),
+        }
         profiles.append(Profile.model_validate(merged))
     if len({p.id for p in profiles}) != len(profiles):
         raise ValueError("Profile identifiers must be unique")
@@ -237,7 +262,7 @@ def status_value(values: dict[str, TelemetryValue], key: str, allowed=(0, 1, 2))
 
 def interpret(profile: Profile, values: dict[str, TelemetryValue]) -> AircraftState:
     state = AircraftState(profile.id)
-    for key in ("heading", "course", "selected_altitude", "held_altitude", "vs", "baro"):
+    for key in ("heading", "course", "selected_altitude", "held_altitude", "vs", "pitch", "baro"):
         state.values[key] = number(values, key)
     state.modes = {
         name: status_value(values, key)
@@ -256,9 +281,15 @@ def interpret(profile: Profile, values: dict[str, TelemetryValue]) -> AircraftSt
     state.modes["ALT_SEL"] = 1 if profile.altitude_preselection and arm == 1 else 0
     # A held altitude is active only when the simulator says hold/capture is active.
     state.modes["ALT"] = 2 if state.modes["ALT"] == 2 else 0
+    if profile.vertical_control == "pitch":
+        state.modes["VS"] = 0
+        state.modes["PITCH"] = status_value(values, "pitch_status", (0, 2))
     fd = status_value(values, "fd_mode")
-    selection = status_value(values, "fd_selected", (0, 1))
-    state.modes["FD"] = 2 if "FD" in profile.actions and fd in (1, 2) and selection == 1 else 0
+    selected = (
+        profile.fd_selection_key is None
+        or status_value(values, profile.fd_selection_key, (0, 1)) == 1
+    )
+    state.modes["FD"] = 2 if "FD" in profile.actions and fd in (1, 2) and selected else 0
     selected = status_value(values, "yd_selected", (0, 1))
     state.yd_selection = bool(selected) if selected is not None else None
     state.modes["YD"] = (

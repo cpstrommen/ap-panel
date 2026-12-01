@@ -23,10 +23,11 @@ async def until(predicate, timeout=2):
 
 
 @pytest.mark.asyncio
-async def test_usb_event_to_native_request_to_actual_feedback_and_loss(monkeypatch):
+@pytest.mark.parametrize("profile_id", ["c90b", "baron-b58"])
+async def test_usb_event_to_native_request_to_actual_feedback_and_loss(monkeypatch, profile_id):
     hardware = load_hardware()
     profiles = load_profiles()
-    profile = next(p for p in profiles if p.id == "c90b")
+    profile = next(p for p in profiles if p.id == profile_id)
     server = SimulatorServer()
     samples = dict.fromkeys(profile.datarefs, 0)
     samples.update(
@@ -61,6 +62,7 @@ async def test_usb_event_to_native_request_to_actual_feedback_and_loss(monkeypat
     try:
         await runtime.launch()
         await until(lambda: runtime.ready)
+        assert runtime.profile.id == profile_id
         assert runtime.status()["simulator"]["version"] == "12.1.4"
         assert not [m for m in server.requests if m["type"] == "command_set_is_active"]
         await runtime.start()

@@ -28,6 +28,16 @@ The operator subsequently confirmed the local dashboard opened and rendered corr
 
 These checks used fake serial/simulator endpoints. No Pico was provisioned, wiring verified, or aircraft qualification changed. The per-device results in the native workbench are operator observations and do not automatically set `bench_verified` or aircraft verification flags.
 
+## Baron B58 checks — November 30, 2026
+
+- **420 tests passed**, with warnings treated as errors. New coverage checks exact stock paths/AP type, native FD/pitch requests, unsupported altitude/VS controls producing no mutations, pitch LCD units, C90 selector compatibility, three-position flap calibration, aircraft-switch queue invalidation, recording/replay, installed profile resources, and native-window control notes.
+- The fake serial/HTTP/WebSocket integration now runs for both the C90B and Baron, covering a USB encoder event, native command request, simulator feedback, LCD serialization, and loss handling.
+- Static inspection of the installed **X-Plane 12.4.4-r2 / build 124419** Baron established its native pitch rocker, standard FD command, HSI course binding, and absence of a cockpit altitude preselector. All **24** command names and **26** DataRef names/types matched the installed catalogs. The [Baron guide](aircraft-baron-b58.md) records relative source paths and fingerprints.
+- Ruff lint/format, JavaScript syntax, configuration/lock validation, and package builds passed. The package installation regression verifies that `baron-b58` ships with the other profiles.
+- A native Baron sample window was rendered and visually reviewed offscreen; its pitch LCD and control notes were visible, and the worker shut down cleanly. All 48 local documentation links/anchors passed validation.
+
+The simulator was not running and no physical controller was operated for these checks. The shipped Baron profile remains `simulator_tested: false`; gear, flap, and YD engagement qualification remain pending. Static aircraft files and fake endpoints do not establish flight behavior or power/failure response.
+
 ## Software coverage and its limits
 
 | Acceptance area | Software evidence | Real-system acceptance still required |
@@ -39,6 +49,7 @@ These checks used fake serial/simulator endpoints. No Pico was provisioned, wiri
 | Encoders | Tests cover direction/fast-event variants, inversion, state resets, qualified event routing | **PENDING:** actual EC11 decoder type, detent counts, fast turns, electrical isolation |
 | X-Plane API v2 | Fake HTTP/WebSocket tests cover capabilities, exact named lookup, initial/static/array values, sparse updates, acknowledgement, timeout, reconnection, ID replacement | **PENDING:** installed X-Plane endpoint and exact aircraft resources |
 | Aircraft compatibility | Profile/runtime tests cover candidates, required versus optional resources, AP type, unsupported controls, qualification gates, aircraft changes | **PENDING:** exact tested aircraft path and actual available capabilities |
+| Baron pitch controller | Installed-source reference check and tests cover pitch UP/DN, FD, unsupported preselection/VS zero, pitch LCD units, and profile transitions | **PENDING:** compare native rocker/ALT/FD behavior, increments, and electrical/failure conditions in the running Baron |
 | Multi-step C90B ALT SEL | Tests cover VS feedback before arming, dial preservation, already-armed behavior, immediate capture, wrong-altitude hold, partial rejection, Stop/loss during the sequence | **PENDING:** actual native-command side effects, AP/FD preservation, VS sign, capture and failure scenarios |
 | Five encoder pushes / other actions | Action tests cover qualified command/write routing, VS zero, source selection, sync prerequisites, unsupported functions, stale feedback and denied acknowledgements | **PENDING:** all five pushes and every available action on each installed aircraft |
 | Closed-loop annunciation | Renderer tests cover armed/active distinction, GS capture, unknown source, YD selection versus engagement, reservations, invalid feedback | **PENDING:** compare every physical lamp with the cockpit through real mode transitions |
@@ -50,7 +61,7 @@ These checks used fake serial/simulator endpoints. No Pico was provisioned, wiri
 | Recording / replay | Tests cover metadata/configuration integrity, input/feedback reconstruction, malformed recordings, and zero transport actions in replay | **PENDING:** a complete recorded real commissioning session |
 | Installation / package | CLI help, validation, configuration dry run, fake tests, lint, and package checks are recorded separately for the delivered revision | **PENDING:** use on the operator's target macOS environment with real transports |
 
-Evidence lives in `tests/test_protocol.py`, `test_config.py`, `test_board.py`, `test_xplane.py`, `test_inputs_outputs.py`, `test_actions.py`, `test_runtime.py`, `test_dashboard.py`, `test_cli_replay.py`, `test_integration.py`, and `test_installation.py`. The installation check requires uv and already cached build/runtime dependencies; it uses offline mode. These are software checks, not hardware-operation tests.
+Evidence lives in `tests/test_protocol.py`, `test_config.py`, `test_board.py`, `test_xplane.py`, `test_inputs_outputs.py`, `test_actions.py`, `test_baron.py`, `test_runtime.py`, `test_desktop.py`, `test_workbench.py`, `test_dashboard.py`, `test_cli_replay.py`, `test_integration.py`, and `test_installation.py`. The installation check requires uv and already cached build/runtime dependencies; it uses offline mode. These are software checks, not hardware-operation tests.
 
 ## Binding provenance and qualification
 
@@ -76,7 +87,7 @@ The simulator-loss target applies while the application is still running and the
 ## Required real-system completion
 
 1. Complete every physical input, encoder, output, LCD, power-cycle, and snapshot check.
-2. Observe the exact C172/C90B, resolve and individually qualify supported bindings, then measure gear/flap/YD feedback where applicable.
+2. Observe the exact C172/C90B/Baron, resolve and individually qualify supported bindings, then measure gear/flap/YD feedback where applicable.
 3. Exercise ALT SEL repeatedly while already armed, preserve selected altitude and VS sign/value, preserve AP state, and distinguish ALT hold from ALT SEL.
 4. Exercise aircraft power/failure cases and partial multi-step failure. Confirm the host does not invent successful state, retry uncertain mutations, restore dials automatically, or continue later steps after a fault.
 5. Measure healthy local feedback and loss-response targets, reproduce the hard-crash limitation, and complete a recorded actual session longer than one hour.

@@ -27,7 +27,7 @@ The aim is a compact panel for heading, altitude, vertical speed, course, barome
 | Output expansion | Three 74HC595 shift registers and three ULN2803 drivers |
 | Firmware | Stock MobiFlight 3.1.4 |
 | Host software | Python 3.12–3.14 with a native Qt application window |
-| Initial aircraft targets | Laminar's analog C172 and King Air C90B |
+| Aircraft profiles | Laminar's analog C172, King Air C90B, and Baron B58 |
 
 The hardware assignments live in [`electronics/pinmap.yaml`](electronics/pinmap.yaml). The [generated pinout](electronics/pinout.md) includes GPIOs, connectors, and the complete input/output mapping.
 
@@ -52,12 +52,14 @@ The repository contains the breadboard schematic, pin map, serial and simulator 
 
 Bring-up and integration are ongoing:
 
-- The C172 and C90B profiles still need testing against the installed aircraft.
+- The C172, C90B, and Baron B58 profiles still need testing in the running simulator.
 - Encoder decoding, LCD address, gear indices, and flap positions need physical measurement.
 - Yaw-damper engagement feedback needs verification before its lamp is enabled.
 - End-to-end hardware, recovery, and endurance checks remain part of commissioning.
 
 The default configuration keeps hardware and aircraft verification flags unset. Normal Start checks those flags; the development workflow provides separate bench, observe, and commissioning modes. See the [commissioning checklist](documentation/commissioning.md) and [verification record](documentation/verification.md) for the details.
+
+The default analog **Baron B58** is selected automatically when loaded in X-Plane. Its VS encoder operates the stock DN/UP pitch rocker and the LCD shows `PIT` in degrees. ALT SEL, altitude preselection, and the VS button/push are unavailable on that cockpit. See the [Baron controls and setup guide](documentation/aircraft-baron-b58.md).
 
 ## Try the demo
 
@@ -108,6 +110,7 @@ The [hardware reference](documentation/technical-reference.md#breadboard-pin-map
 |---|---|
 | [Hardware and software reference](documentation/technical-reference.md) | Full pin maps, reversed driver wiring, aircraft behavior, firmware installation, CLI workflow, serial protocol, and known limits |
 | [Commissioning](documentation/commissioning.md) | Physical input/output checks, calibration, aircraft testing, and qualification records |
+| [Baron B58](documentation/aircraft-baron-b58.md) | Stock analog Baron controls, pitch display, installed-source checks, and commissioning |
 | [Troubleshooting](documentation/troubleshooting.md) | Installation, USB, display, simulator, and recovery issues |
 | [Verification record](documentation/verification.md) | Historical software checks and remaining hardware acceptance work |
 | [Contributing](CONTRIBUTING.md) | Reporting findings and making focused changes |

@@ -75,9 +75,13 @@ Test ten detents in both directions, reversal, and fast turns. Decoder type and 
 
 Check mode and Start status. Bench/observe/demo block flight commands. Normal Start requires hardware and exact-aircraft qualification; `run --commission` deliberately permits candidate testing with a prominent banner.
 
-Read the specific capability reason. The analog C172 disables selected-altitude control/ALT SEL, independent FD, YD, and retractable gear. A G1000 C172 or add-on King Air is not the shipped aircraft candidate. Check exact aircraft path and profile compatibility.
+Read the specific capability reason. The analog C172 disables selected-altitude control/ALT SEL, independent FD, YD, and retractable gear. The stock analog Baron disables ALT SEL, selected-altitude rotation/push, VS button and VS push. G1000 conversions and add-on aircraft need separate profiles. Check exact aircraft path and profile compatibility.
 
 Missing/denied commands and writable DataRefs remain unavailable; they are not replaced with guessed actions. A failed acknowledgement does not establish that a requested state changed.
+
+## Baron shows PIT instead of VS
+
+This matches the stock Baron's pitch rocker. The physical VS encoder requests pitch UP/DN; `PIT` reports degrees only while pitch hold is captured. It does not report a selected fpm value, and the VS lamp remains off. ALT displays a held altitude only during actual altitude hold. See the [Baron guide](aircraft-baron-b58.md) for controls and commissioning.
 
 ## Simulator disconnected or API commands unavailable
 
@@ -113,7 +117,7 @@ A correct browser preview with incorrect physical text points toward the board/d
 
 Shipped profiles intentionally leave calibration unverified. Gear needs measured, distinct L/N/R array indices; flaps need measured actual deployment ratios at installed detents; YD needs genuine engagement feedback. Review `gear_verified`, `flaps_verified`, and `yd_engaged_verified` plus their associated mappings.
 
-Handle selection is not gear-down or YD-engaged confirmation. C90B supports three flap positions and leaves Flaps 2 unused. Fixed gear does not require a fabricated retractable-gear mapping. Follow the calibration procedure before enabling these indicators.
+Handle selection is not gear-down or YD-engaged confirmation. C90B and Baron support three flap positions and leave Flaps 2 unused. Fixed gear does not require a fabricated retractable-gear mapping. Follow the calibration procedure before enabling these indicators.
 
 ## Armed/active/GS lamps disagree with the cockpit
 

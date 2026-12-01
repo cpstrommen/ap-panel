@@ -577,6 +577,58 @@ async def test_aircraft_change_mid_binding_cannot_publish_old_profile_ready(harn
     assert not h.runtime.ready and not h.runtime.running
 
 
+async def test_baron_physical_pitch_control_and_feedback_without_startup_gear_action(harnesses):
+    h = harnesses(aircraft="baron-b58", levels={15: True})
+    await h.launch_ready()
+    runtime, sim, board = h.runtime, h.simulators[0], h.boards[0]
+    assert runtime.profile.id == "baron-b58" and not sim.mutations
+    status = runtime.status()
+    assert status["profile"]["vertical_control"] == "pitch"
+    assert "pitch" in status["profile"]["control_notes"][0]
+    assert status["capabilities"]["FD"]["available"]
+    assert not status["capabilities"]["VS_PUSH"]["available"]
+    await runtime.start()
+    await eventually(lambda: "PIT -----" in runtime.panel.rows[1])
+    assert not sim.mutations  # Held gear toggle is only a physical baseline.
+    board.button("VS_PUSH", True)
+    await eventually(
+        lambda: any(
+            e["kind"] == "unavailable" and "VS_PUSH" in e["message"] for e in runtime.events
+        )
+    )
+    assert runtime.running and not sim.mutations
+    board.encoder("VS")
+    await eventually(lambda: bool(sim.mutations))
+    assert sim.mutations == [("command", "sim/autopilot/nose_up_pitch_mode")]
+    assert "PIT -----" in runtime.panel.rows[1]
+    await sim.push(pitch=4.5, pitch_status=2, fd_mode=1)
+    await eventually(lambda: "PIT +04.5" in runtime.panel.rows[1])
+    fd_bit = next(1 << pin.index for pin in h.hardware.outputs if pin.name == "FD")
+    assert runtime.panel.lamps & fd_bit
+
+
+async def test_switching_from_c90_to_baron_discards_pending_controls(harnesses):
+    h = harnesses()
+    await h.launch_ready()
+    await h.runtime.start()
+    old = h.simulators[0]
+    old.command_gate = asyncio.Event()
+    h.boards[0].encoder("HDG")
+    await old.command_started.get()
+    h.boards[0].encoder("VS")
+    await eventually(lambda: h.runtime._commands.qsize() == 1)
+    h.profile = next(p for p in h.profiles if p.id == "baron-b58")
+    await old.push(aircraft=old.encoded_path(h.profile.aircraft_paths[0]), ap_type=0)
+    await eventually(lambda: len(h.simulators) == 2 and h.runtime.ready)
+    assert h.runtime.profile.id == "baron-b58"
+    assert not h.runtime.running and not h.runtime._commands.qsize()
+    assert not h.simulators[1].mutations
+    await h.runtime.start()
+    h.boards[1].encoder("VS", clockwise=False)
+    await eventually(lambda: bool(h.simulators[1].mutations))
+    assert h.simulators[1].mutations == [("command", "sim/autopilot/nose_down_pitch_mode")]
+
+
 async def test_simulator_lost_event_clears_panel_and_dispatch(harnesses):
     h = harnesses()
     await h.launch_ready()
@@ -644,7 +696,7 @@ async def test_failed_multi_step_action_stops_and_clears_without_replay(harnesse
     assert len(sim.mutations) == 2 and h.runtime.ready
 
 
-@pytest.mark.parametrize("aircraft", ["c90b", "c172-analog"])
+@pytest.mark.parametrize("aircraft", ["c90b", "c172-analog", "baron-b58"])
 async def test_crs_push_on_gps_is_unavailable_but_other_controls_keep_running(harnesses, aircraft):
     h = harnesses(aircraft=aircraft)
     await h.launch_ready()
